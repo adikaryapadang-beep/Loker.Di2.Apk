@@ -1,0 +1,17 @@
+const config = {
+  appId: 'id.lokerdi.app',
+  appName: 'LOKER.DI',
+  webDir: 'dist',
+  server: {
+    androidScheme: 'https',
+  },
+  plugins: {
+    SplashScreen: {
+      launchShowDuration: 1500,
+      backgroundColor: '#1D4ED8',
+      showSpinner: false,
+    },
+  },
+};
+
+export default config;

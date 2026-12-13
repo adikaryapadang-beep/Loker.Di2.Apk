@@ -1,0 +1,386 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.phone_number != null ||
+        request.auth.token.email_verified == true
+      );
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'adikaryapadang@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isUserActive(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.accountStatus == 'active';
+    }
+
+    function isValidUrlOrEmpty(val, maxLen) {
+      return val is string && val.size() <= maxLen && (
+        val == '' ||
+        val.matches('^https://.*')
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'phoneNumber', 'photoUrl', 'accountStatus', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'phoneNumber', 'photoUrl', 'accountStatus', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        data.phoneNumber is string && data.phoneNumber.size() <= 20 &&
+        (data.phoneNumber == '' || data.phoneNumber.matches('^\\+628[0-9]{7,13}$')) &&
+        isValidUrlOrEmpty(data.photoUrl, 2000) &&
+        data.accountStatus in ['active', 'suspended'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPost(data, postId) {
+      return data.keys().hasAll([
+          'postId', 'ownerId', 'ownerName', 'ownerPhotoUrl', 'type', 'title',
+          'description', 'imageUrl', 'address', 'hasGps', 'approxLat', 'approxLng',
+          'status', 'renewCount', 'createdAt', 'updatedAt', 'expiresAt'
+        ]) &&
+        data.keys().hasOnly([
+          'postId', 'ownerId', 'ownerName', 'ownerPhotoUrl', 'type', 'title',
+          'description', 'imageUrl', 'address', 'hasGps', 'approxLat', 'approxLng',
+          'status', 'renewCount', 'createdAt', 'updatedAt', 'expiresAt'
+        ]) &&
+        data.postId is string && data.postId == postId &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 80 &&
+        isValidUrlOrEmpty(data.ownerPhotoUrl, 2000) &&
+        data.type in ['mencari_karyawan', 'mencari_pekerjaan'] &&
+        data.title is string && data.title.size() >= 5 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 3000 &&
+        isValidUrlOrEmpty(data.imageUrl, 2000) &&
+        data.address is string && data.address.size() <= 250 &&
+        data.hasGps is bool &&
+        (data.approxLat == null || (data.approxLat is number && data.approxLat >= -12 && data.approxLat <= 7)) &&
+        (data.approxLng == null || (data.approxLng is number && data.approxLng >= 94 && data.approxLng <= 142)) &&
+        data.status in ['active', 'expired', 'hidden_admin', 'deleted'] &&
+        data.renewCount is int && data.renewCount >= 0 && data.renewCount <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.expiresAt is timestamp;
+    }
+
+    function isValidPostExpiryWindow(data) {
+      return data.expiresAt >= request.time + duration.value(89, 'd') &&
+        data.expiresAt <= request.time + duration.value(91, 'd');
+    }
+
+    function isValidPostContact(data) {
+      return data.keys().hasAll(['ownerId', 'whatsappNumber', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'whatsappNumber', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.whatsappNumber is string && data.whatsappNumber.matches('^\\+628[0-9]{7,13}$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data, reportId) {
+      return data.keys().hasAll([
+          'reportId', 'postId', 'postTitle', 'postOwnerId', 'reporterId',
+          'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportId', 'postId', 'postTitle', 'postOwnerId', 'reporterId',
+          'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.reportId is string && data.reportId == reportId &&
+        isValidId(data.postId) &&
+        data.postTitle is string && data.postTitle.size() >= 1 && data.postTitle.size() <= 120 &&
+        isValidId(data.postOwnerId) &&
+        isValidId(data.reporterId) &&
+        data.reason in [
+          'lowongan_palsu', 'meminta_uang', 'dugaan_penipuan',
+          'penyalahgunaan_identitas', 'informasi_menyesatkan',
+          'konten_melanggar_hukum', 'lainnya'
+        ] &&
+        data.details is string && data.details.size() <= 1000 &&
+        data.status in ['pending', 'reviewed', 'action_taken', 'dismissed'] &&
+        data.adminNote is string && data.adminNote.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, notifId) {
+      return data.keys().hasAll(['notifId', 'userId', 'postId', 'postTitle', 'type', 'message', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['notifId', 'userId', 'postId', 'postTitle', 'type', 'message', 'read', 'createdAt']) &&
+        data.notifId is string && data.notifId == notifId &&
+        isValidId(data.userId) &&
+        isValidId(data.postId) &&
+        data.postTitle is string && data.postTitle.size() >= 1 && data.postTitle.size() <= 120 &&
+        data.type in ['expiring_soon', 'expired', 'moderation'] &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdMobConfig(data) {
+      return data.keys().hasAll([
+          'appOpenEnabled', 'appOpenFrequencyMinutes', 'nativeAdInterval',
+          'bannerEnabled', 'testMode', 'androidAppId', 'appOpenUnitId',
+          'nativeUnitId', 'bannerUnitId', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'appOpenEnabled', 'appOpenFrequencyMinutes', 'nativeAdInterval',
+          'bannerEnabled', 'testMode', 'androidAppId', 'appOpenUnitId',
+          'nativeUnitId', 'bannerUnitId', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.appOpenEnabled is bool &&
+        data.appOpenFrequencyMinutes is int && data.appOpenFrequencyMinutes >= 1 && data.appOpenFrequencyMinutes <= 1440 &&
+        data.nativeAdInterval is int && data.nativeAdInterval >= 2 && data.nativeAdInterval <= 20 &&
+        data.bannerEnabled is bool &&
+        data.testMode is bool &&
+        data.androidAppId is string && data.androidAppId.size() <= 120 &&
+        data.appOpenUnitId is string && data.appOpenUnitId.size() <= 120 &&
+        data.nativeUnitId is string && data.nativeUnitId.size() <= 120 &&
+        data.bannerUnitId is string && data.bannerUnitId.size() <= 120 &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidAdminMember(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'label', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'label', 'createdAt']) &&
+        data.uid is string && data.uid == userId &&
+        data.email is string && data.email.size() <= 150 &&
+        data.label is string && data.label.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().accountStatus == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().accountStatus == 'active' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- Collection: /posts/{postId} ---
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && (
+        (resource != null && existing().status == 'active' && existing().expiresAt > request.time) ||
+        (resource != null && isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if (
+        resource.data.status == 'active' ||
+        (isSignedIn() && resource.data.ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(postId) &&
+        isValidPost(incoming(), postId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().renewCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isValidPostExpiryWindow(incoming()) &&
+        isUserActive(request.auth.uid);
+
+      allow update: if isVerifiedUser() &&
+        isValidId(postId) &&
+        isValidPost(incoming(), postId) &&
+        incoming().postId == existing().postId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'hidden_admin' &&
+            existing().status != 'deleted' &&
+            isUserActive(request.auth.uid) && (
+              // Action 1: Edit post content
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'title', 'description', 'type', 'imageUrl', 'address',
+                  'hasGps', 'approxLat', 'approxLng', 'ownerName', 'ownerPhotoUrl', 'updatedAt'
+                ])
+              ) ||
+              // Action 2: Free 90-day renewal or reactivation
+              (
+                incoming().status == 'active' &&
+                incoming().renewCount == existing().renewCount + 1 &&
+                isValidPostExpiryWindow(incoming()) &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'expiresAt', 'renewCount', 'updatedAt'])
+              ) ||
+              // Action 3: Owner marks expired
+              (
+                incoming().status == 'expired' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(postId) && (
+        (resource != null && existing().ownerId == request.auth.uid) || isAdmin()
+      );
+
+      // Isolated WhatsApp contact subcollection
+      match /contact/{contactId} {
+        allow get: if isValidId(postId) && contactId == 'whatsapp' && (
+          (
+            exists(/databases/$(database)/documents/posts/$(postId)) &&
+            get(/databases/$(database)/documents/posts/$(postId)).data.status == 'active' &&
+            get(/databases/$(database)/documents/posts/$(postId)).data.expiresAt > request.time
+          ) ||
+          (resource != null && isSignedIn() && existing().ownerId == request.auth.uid) ||
+          isAdmin()
+        );
+        allow list: if false;
+
+        allow create, update: if isVerifiedUser() &&
+          isValidId(postId) &&
+          contactId == 'whatsapp' &&
+          isValidPostContact(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          get(/databases/$(database)/documents/posts/$(postId)).data.ownerId == request.auth.uid;
+
+        allow delete: if isVerifiedUser() && isValidId(postId) && (
+          (exists(/databases/$(database)/documents/posts/$(postId)) &&
+            get(/databases/$(database)/documents/posts/$(postId)).data.ownerId == request.auth.uid) ||
+          isAdmin()
+        );
+      }
+    }
+
+    // --- Collection: /reports/{reportId} ---
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        (resource != null && existing().reporterId == request.auth.uid) || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.reporterId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(reportId) &&
+        isValidReport(incoming(), reportId) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/posts/$(incoming().postId));
+
+      allow update: if isAdmin() &&
+        isValidId(reportId) &&
+        isValidReport(incoming(), reportId) &&
+        incoming().reportId == existing().reportId &&
+        incoming().postId == existing().postId &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // --- Collection: /notifications/{notifId} ---
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isSignedIn() && (
+        (resource != null && existing().userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming(), notifId) &&
+        incoming().createdAt == request.time && (
+          incoming().userId == request.auth.uid || isAdmin()
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming(), notifId) &&
+        existing().userId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isSignedIn() && isValidId(notifId) && (
+        (resource != null && existing().userId == request.auth.uid) || isAdmin()
+      );
+    }
+
+    // --- Collection: /admins/{userId} ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(userId) && isValidAdminMember(incoming(), userId);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Collection: /appConfig/{configId} ---
+    match /appConfig/{configId} {
+      allow get: if configId == 'admob';
+      allow list: if false;
+      allow create, update: if isAdmin() && configId == 'admob' && isValidAdMobConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

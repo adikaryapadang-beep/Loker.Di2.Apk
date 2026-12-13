@@ -1,0 +1,6 @@
+{
+  "name": "LOKER.DI",
+  "description": "Temukan Pekerjaan, Temukan Karyawan — Papan informasi lowongan pekerjaan dan pencari kerja gratis di Indonesia.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

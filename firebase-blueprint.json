@@ -1,0 +1,380 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered LOKER.DI user profile with Indonesian phone number identity.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "phoneNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(\\+628[0-9]{7,13})?$"
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "phoneNumber", "photoUrl", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Public listing for either Mencari Karyawan or Mencari Pekerjaan with 90-day server-enforced validity.",
+      "type": "object",
+      "properties": {
+        "postId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "ownerPhotoUrl": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "type": {
+          "type": "string",
+          "enum": ["mencari_karyawan", "mencari_pekerjaan"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 3000
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "hasGps": {
+          "type": "boolean"
+        },
+        "approxLat": {
+          "type": ["number", "null"]
+        },
+        "approxLng": {
+          "type": ["number", "null"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "expired", "hidden_admin", "deleted"]
+        },
+        "renewCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "postId",
+        "ownerId",
+        "ownerName",
+        "ownerPhotoUrl",
+        "type",
+        "title",
+        "description",
+        "imageUrl",
+        "address",
+        "hasGps",
+        "approxLat",
+        "approxLng",
+        "status",
+        "renewCount",
+        "createdAt",
+        "updatedAt",
+        "expiresAt"
+      ]
+    },
+    "PostContact": {
+      "title": "PostContact",
+      "description": "Isolated WhatsApp contact information for a listing, fetched only on user interaction.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^\\+628[0-9]{7,13}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "whatsappNumber", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User moderation report submitted for admin review.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "postId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "postTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "postOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "lowongan_palsu",
+            "meminta_uang",
+            "dugaan_penipuan",
+            "penyalahgunaan_identitas",
+            "informasi_menyesatkan",
+            "konten_melanggar_hukum",
+            "lainnya"
+          ]
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "reviewed", "action_taken", "dismissed"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reportId",
+        "postId",
+        "postTitle",
+        "postOwnerId",
+        "reporterId",
+        "reason",
+        "details",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Owner notification for 7-day expiry reminder or moderation update.",
+      "type": "object",
+      "properties": {
+        "notifId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "postId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "postTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": ["expiring_soon", "expired", "moderation"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["notifId", "userId", "postId", "postTitle", "type", "message", "read", "createdAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted administrator access record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "label", "createdAt"]
+    },
+    "AdMobConfig": {
+      "title": "AdMobConfig",
+      "description": "Global AdMob placement and test/production unit settings managed by admins.",
+      "type": "object",
+      "properties": {
+        "appOpenEnabled": { "type": "boolean" },
+        "appOpenFrequencyMinutes": { "type": "integer" },
+        "nativeAdInterval": { "type": "integer" },
+        "bannerEnabled": { "type": "boolean" },
+        "testMode": { "type": "boolean" },
+        "androidAppId": { "type": "string", "maxLength": 120 },
+        "appOpenUnitId": { "type": "string", "maxLength": 120 },
+        "nativeUnitId": { "type": "string", "maxLength": 120 },
+        "bannerUnitId": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "appOpenEnabled",
+        "appOpenFrequencyMinutes",
+        "nativeAdInterval",
+        "bannerEnabled",
+        "testMode",
+        "androidAppId",
+        "appOpenUnitId",
+        "nativeUnitId",
+        "bannerUnitId",
+        "updatedAt",
+        "updatedBy"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profile document keyed by Firebase Auth UID (PII protected)."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Publicly queryable active listings and owner-managed listings."
+    },
+    "/posts/{postId}/contact/{contactId}": {
+      "schema": { "$ref": "#/entities/PostContact" },
+      "description": "Isolated WhatsApp phone contact document (contactId = 'whatsapp')."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Moderation reports submitted by users."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "7-day expiration reminders and moderation alerts for owners."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Server-verified admin membership table."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AdMobConfig" },
+      "description": "Global app configuration including AdMob placement settings."
+    }
+  }
+}
