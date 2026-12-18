@@ -390,7 +390,7 @@ export const ProfileView: React.FC<Props> = ({ onGoToMyPosts, onOpenAdmin }) => 
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs text-slate-700 leading-relaxed">
                     <p className="font-bold text-slate-900">Cara Kerja LOKER.DI</p>
                     <p>
-                      LOKER.DI gratis 100% untuk mendaftar, mempublikasikan lowongan atau penawaran kerja, mencari informasi, serta memperpanjang masa berlaku 90 hari.
+                      LOKER.DI gratis 100% tanpa wajib mendaftar akun—siapa pun dapat langsung mencari pekerjaan, menghubungi via WhatsApp, maupun mempublikasikan lowongan atau penawaran kerja. Akun OTP opsional tersedia bagi yang ingin mengelola atau memperpanjang postingan lintas perangkat.
                     </p>
                   </div>
                 </>

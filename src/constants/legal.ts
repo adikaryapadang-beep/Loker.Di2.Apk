@@ -44,11 +44,11 @@ export const TERMS_AND_CONDITIONS = [
 export const PRIVACY_POLICY = [
   {
     title: '1. Data yang Dikumpulkan',
-    body: 'LOKER.DI hanya meminta Nama Pengguna / Usaha dan Nomor HP (+62) untuk verifikasi OTP melalui Firebase Authentication, serta foto profil/postingan dan alamat/perkiraan lokasi opsional yang Anda berikan secara sukarela.',
+    body: 'LOKER.DI hanya meminta Nama Pengguna / Usaha dan Nomor HP (+62) untuk verifikasi OTP melalui Firebase Authentication (opsional), serta foto profil/postingan, lokasi kerja, dan perkiraan jarak GPS yang Anda berikan.',
   },
   {
     title: '2. Perlindungan Nomor HP & Lokasi',
-    body: 'Nomor HP pribadi tidak dipublikasikan secara terbuka pada kartu daftar beranda. Koordinat GPS mentah tidak pernah disimpan atau ditampilkan kepada publik—sistem hanya memproses perkiraan jarak antar wilayah.',
+    body: 'Nomor HP pribadi tidak dipublikasikan secara terbuka pada kartu daftar publik. Koordinat GPS mentah tidak pernah disimpan atau ditampilkan kepada publik—sistem hanya memproses perkiraan jarak antar wilayah.',
   },
   {
     title: '3. Iklan Google AdMob & Persetujuan Privasi',

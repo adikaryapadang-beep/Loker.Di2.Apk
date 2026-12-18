@@ -89,8 +89,8 @@ service cloud.firestore {
         isValidUrlOrEmpty(data.imageUrl, 2000) &&
         data.address is string && data.address.size() <= 250 &&
         data.hasGps is bool &&
-        (data.approxLat == null || (data.approxLat is number && data.approxLat >= -12 && data.approxLat <= 7)) &&
-        (data.approxLng == null || (data.approxLng is number && data.approxLng >= 94 && data.approxLng <= 142)) &&
+        (data.approxLat == null || (data.approxLat is number && data.approxLat >= -90 && data.approxLat <= 90)) &&
+        (data.approxLng == null || (data.approxLng is number && data.approxLng >= -180 && data.approxLng <= 180)) &&
         data.status in ['active', 'expired', 'hidden_admin', 'deleted'] &&
         data.renewCount is int && data.renewCount >= 0 && data.renewCount <= 1000 &&
         data.createdAt is timestamp &&
@@ -227,16 +227,17 @@ service cloud.firestore {
         isAdmin()
       );
 
-      allow create: if isVerifiedUser() &&
-        isValidId(postId) &&
+      allow create: if isValidId(postId) &&
         isValidPost(incoming(), postId) &&
-        incoming().ownerId == request.auth.uid &&
+        incoming().address.size() >= 3 &&
         incoming().status == 'active' &&
         incoming().renewCount == 0 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        isValidPostExpiryWindow(incoming()) &&
-        isUserActive(request.auth.uid);
+        isValidPostExpiryWindow(incoming()) && (
+          (isVerifiedUser() && incoming().ownerId == request.auth.uid && isUserActive(request.auth.uid)) ||
+          incoming().ownerId.matches('^guest_[a-zA-Z0-9_\\-]+$')
+        );
 
       allow update: if isVerifiedUser() &&
         isValidId(postId) &&
@@ -256,7 +257,8 @@ service cloud.firestore {
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'title', 'description', 'type', 'imageUrl', 'address',
                   'hasGps', 'approxLat', 'approxLng', 'ownerName', 'ownerPhotoUrl', 'updatedAt'
-                ])
+                ]) &&
+                (!incoming().diff(existing()).affectedKeys().hasAny(['address']) || incoming().address.size() >= 3)
               ) ||
               // Action 2: Free 90-day renewal or reactivation
               (
@@ -291,7 +293,17 @@ service cloud.firestore {
         );
         allow list: if false;
 
-        allow create, update: if isVerifiedUser() &&
+        allow create: if isValidId(postId) &&
+          contactId == 'whatsapp' &&
+          isValidPostContact(incoming()) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          get(/databases/$(database)/documents/posts/$(postId)).data.ownerId == incoming().ownerId && (
+            (isVerifiedUser() && incoming().ownerId == request.auth.uid) ||
+            incoming().ownerId.matches('^guest_[a-zA-Z0-9_\\-]+$')
+          );
+
+        allow update: if isVerifiedUser() &&
           isValidId(postId) &&
           contactId == 'whatsapp' &&
           isValidPostContact(incoming()) &&
@@ -317,15 +329,16 @@ service cloud.firestore {
         resource.data.reporterId == request.auth.uid || isAdmin()
       );
 
-      allow create: if isVerifiedUser() &&
-        isValidId(reportId) &&
+      allow create: if isValidId(reportId) &&
         isValidReport(incoming(), reportId) &&
-        incoming().reporterId == request.auth.uid &&
         incoming().status == 'pending' &&
         incoming().adminNote == '' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/posts/$(incoming().postId));
+        exists(/databases/$(database)/documents/posts/$(incoming().postId)) && (
+          (isVerifiedUser() && incoming().reporterId == request.auth.uid) ||
+          incoming().reporterId.matches('^guest_[a-zA-Z0-9_\\-]+$')
+        );
 
       allow update: if isAdmin() &&
         isValidId(reportId) &&

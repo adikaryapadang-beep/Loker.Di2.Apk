@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Home, FolderKanban, Search, User, Plus, X } from 'lucide-react';
+import { FolderKanban, Search, User, Plus } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
@@ -12,55 +12,69 @@ import {
   fetchAdMobConfig,
   fetchPostById,
   fetchPublicActivePosts,
+  subscribePublicActivePosts,
 } from './services/lokerService';
-import { HomeView } from './components/HomeView';
 import { MyPostsView } from './components/MyPostsView';
 import { SearchView } from './components/SearchView';
 import { ProfileView } from './components/ProfileView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { PostFormModal } from './components/PostFormModal';
 import { PostDetailModal } from './components/PostDetailModal';
-import { PhoneAuthView } from './components/PhoneAuthView';
+import { WhatsAppConfirmModal } from './components/WhatsAppConfirmModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallBanner';
 import { AdMobConsentPrompt, AppOpenAdOverlay } from './components/AdMobSlots';
 
-type NavTab = 'beranda' | 'postingan_saya' | 'pencarian' | 'profil' | 'admin';
+type NavTab = 'pencarian' | 'postingan_saya' | 'profil' | 'admin';
 
 function LokerAppShell() {
-  const { firebaseUser, profile, authReady } = useAuth();
-  const [activeTab, setActiveTab] = useState<NavTab>('beranda');
+  const { profile, authReady } = useAuth();
+  const [activeTab, setActiveTab] = useState<NavTab>('pencarian');
   const [posts, setPosts] = useState<JobPost[]>([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
+  const [feedError, setFeedError] = useState('');
   const [adConfig, setAdConfig] = useState<AdMobConfig>(DEFAULT_ADMOB_CONFIG);
   const [userLocation, setUserLocation] = useState<GeoPointApprox | null>(null);
 
   const [selectedPost, setSelectedPost] = useState<JobPost | null>(null);
+  const [whatsAppPost, setWhatsAppPost] = useState<JobPost | null>(null);
   const [postFormOpen, setPostFormOpen] = useState(false);
   const [editingPost, setEditingPost] = useState<JobPost | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [pendingActionAfterAuth, setPendingActionAfterAuth] = useState<
-    'create_post' | null
-  >(null);
 
   const loadFeed = useCallback(async () => {
     setLoadingPosts(true);
+    setFeedError('');
     try {
       const [activePosts, cfg] = await Promise.all([
-        fetchPublicActivePosts(60),
+        fetchPublicActivePosts(100),
         fetchAdMobConfig(),
       ]);
       setPosts(activePosts);
       setAdConfig(cfg);
-    } catch {
-      // Offline cache or ErrorBoundary handles persistent failures
+    } catch (err) {
+      setFeedError(
+        err instanceof Error ? err.message : 'Tidak dapat memuat daftar postingan saat ini.'
+      );
     } finally {
       setLoadingPosts(false);
     }
   }, []);
 
   useEffect(() => {
-    loadFeed();
-  }, [loadFeed]);
+    fetchAdMobConfig().then(setAdConfig).catch(() => {});
+    const unsubscribe = subscribePublicActivePosts(
+      (activePosts) => {
+        setPosts(activePosts);
+        setFeedError('');
+        setLoadingPosts(false);
+      },
+      (msg) => {
+        setFeedError(msg);
+        setLoadingPosts(false);
+      },
+      100
+    );
+    return unsubscribe;
+  }, []);
 
   // Handle shared deep links (?post=...)
   useEffect(() => {
@@ -78,22 +92,8 @@ function LokerAppShell() {
   }, []);
 
   const handleRequestCreatePost = () => {
-    if (!firebaseUser || !profile) {
-      setPendingActionAfterAuth('create_post');
-      setAuthModalOpen(true);
-      return;
-    }
     setEditingPost(null);
     setPostFormOpen(true);
-  };
-
-  const handleAuthSuccess = () => {
-    setAuthModalOpen(false);
-    if (pendingActionAfterAuth === 'create_post') {
-      setPendingActionAfterAuth(null);
-      setEditingPost(null);
-      setPostFormOpen(true);
-    }
   };
 
   const handleTabChange = (tab: NavTab) => {
@@ -101,10 +101,9 @@ function LokerAppShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const navItems: { id: Exclude<NavTab, 'admin'>; label: string; icon: typeof Home }[] = [
-    { id: 'beranda', label: 'Beranda', icon: Home },
-    { id: 'postingan_saya', label: 'Postingan Saya', icon: FolderKanban },
+  const navItems: { id: Exclude<NavTab, 'admin'>; label: string; icon: typeof Search }[] = [
     { id: 'pencarian', label: 'Pencarian', icon: Search },
+    { id: 'postingan_saya', label: 'Postingan Saya', icon: FolderKanban },
     { id: 'profil', label: 'Profil', icon: User },
   ];
 
@@ -116,16 +115,14 @@ function LokerAppShell() {
       {/* Desktop & Mobile Top Navigation */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand Title */}
           <button
             type="button"
-            onClick={() => handleTabChange('beranda')}
+            onClick={() => handleTabChange('pencarian')}
             className="text-lg font-extrabold tracking-tight text-blue-800 whitespace-nowrap shrink-0"
           >
             LOKER.DI
           </button>
 
-          {/* Zone 2: Desktop Single-Line Nav Links */}
           <nav
             aria-label="Navigasi Utama"
             className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
@@ -149,7 +146,6 @@ function LokerAppShell() {
             })}
           </nav>
 
-          {/* Zone 3: Primary Action */}
           <div className="flex items-center gap-2 shrink-0">
             <div className="hidden sm:block">
               <PWAInstallButton />
@@ -173,39 +169,29 @@ function LokerAppShell() {
             <div className="h-48 bg-white border border-slate-200 rounded-2xl animate-pulse" />
             <div className="h-64 bg-white border border-slate-200 rounded-2xl animate-pulse" />
           </div>
-        ) : activeTab === 'beranda' ? (
-          <HomeView
-            posts={posts}
-            loading={loadingPosts}
-            adConfig={adConfig}
-            userLocation={userLocation}
-            onRefresh={loadFeed}
-            onCreatePost={handleRequestCreatePost}
-            onSelectPost={setSelectedPost}
-            onOpenSearch={() => handleTabChange('pencarian')}
-          />
-        ) : activeTab === 'postingan_saya' ? (
-          firebaseUser && profile ? (
-            <MyPostsView
-              profile={profile}
-              onCreatePost={handleRequestCreatePost}
-              onEditPost={(p) => {
-                setEditingPost(p);
-                setPostFormOpen(true);
-              }}
-              onViewPost={setSelectedPost}
-            />
-          ) : (
-            <div className="py-4">
-              <PhoneAuthView onSuccess={() => {}} />
-            </div>
-          )
         ) : activeTab === 'pencarian' ? (
           <SearchView
             posts={posts}
+            loading={loadingPosts}
+            error={feedError}
+            adConfig={adConfig}
             userLocation={userLocation}
             onUpdateUserLocation={setUserLocation}
+            onRefresh={loadFeed}
+            onCreatePost={handleRequestCreatePost}
             onSelectPost={setSelectedPost}
+            onWhatsAppPost={setWhatsAppPost}
+          />
+        ) : activeTab === 'postingan_saya' ? (
+          <MyPostsView
+            profile={profile}
+            onCreatePost={handleRequestCreatePost}
+            onEditPost={(p) => {
+              setEditingPost(p);
+              setPostFormOpen(true);
+            }}
+            onViewPost={setSelectedPost}
+            onWhatsAppPost={setWhatsAppPost}
           />
         ) : activeTab === 'profil' ? (
           <ProfileView
@@ -216,7 +202,7 @@ function LokerAppShell() {
           <AdminDashboardView
             adConfig={adConfig}
             onAdConfigSaved={setAdConfig}
-            onBack={() => handleTabChange('beranda')}
+            onBack={() => handleTabChange('pencarian')}
           />
         )}
       </main>
@@ -246,13 +232,13 @@ function LokerAppShell() {
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation (4 Menus - Bagian 21) */}
+      {/* Mobile Bottom Navigation */}
       {activeTab !== 'admin' && (
         <nav
           aria-label="Navigasi Bawah"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
         >
-          <div className="grid grid-cols-4 h-16 items-center">
+          <div className="grid grid-cols-3 h-16 items-center">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -282,15 +268,19 @@ function LokerAppShell() {
           post={selectedPost}
           userLocation={userLocation}
           onClose={() => setSelectedPost(null)}
-          onRequireAuth={() => {
-            setSelectedPost(null);
-            setAuthModalOpen(true);
-          }}
         />
       )}
 
-      {/* Create / Edit Post Modal */}
-      {postFormOpen && profile && (
+      {/* Direct WhatsApp Modal from Card */}
+      {whatsAppPost && (
+        <WhatsAppConfirmModal
+          post={whatsAppPost}
+          onClose={() => setWhatsAppPost(null)}
+        />
+      )}
+
+      {/* Create / Edit Post Modal (works directly without account registration) */}
+      {postFormOpen && (
         <PostFormModal
           profile={profile}
           editingPost={editingPost}
@@ -304,33 +294,6 @@ function LokerAppShell() {
             loadFeed();
           }}
         />
-      )}
-
-      {/* Auth Modal */}
-      {authModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
-        >
-          <div className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-transparent relative">
-            <button
-              type="button"
-              onClick={() => setAuthModalOpen(false)}
-              aria-label="Tutup dialog masuk"
-              className="sr-only"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <PhoneAuthView
-              onSuccess={handleAuthSuccess}
-              onCancel={() => {
-                setAuthModalOpen(false);
-                setPendingActionAfterAuth(null);
-              }}
-            />
-          </div>
-        </div>
       )}
 
       <AdMobConsentPrompt />

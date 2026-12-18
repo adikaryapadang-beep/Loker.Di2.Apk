@@ -7,36 +7,32 @@ import {
   MessageCircle,
   Flag,
   Share2,
-  ShieldAlert,
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
 import type { GeoPointApprox, JobPost, ReportReason } from '../types/loker';
 import { formatDateId, getRemainingDays } from '../utils/dates';
 import { calculateDistanceKm, formatApproxDistance } from '../utils/geo';
-import { buildWhatsAppUrl } from '../utils/phone';
-import { fetchPostWhatsappNumber, submitPostReport } from '../services/lokerService';
+import { submitPostReport } from '../services/lokerService';
 import { FraudWarningBanner } from './FraudWarningBanner';
 import { REPORT_REASON_OPTIONS } from '../constants/legal';
 import { useAuth } from '../contexts/AuthContext';
+import { getOrCreateGuestOwnerId } from '../utils/guest';
+import { WhatsAppConfirmModal } from './WhatsAppConfirmModal';
 
 interface Props {
   post: JobPost;
   userLocation: GeoPointApprox | null;
   onClose: () => void;
-  onRequireAuth: () => void;
 }
 
 export const PostDetailModal: React.FC<Props> = ({
   post,
   userLocation,
   onClose,
-  onRequireAuth,
 }) => {
   const { firebaseUser } = useAuth();
   const [waModalOpen, setWaModalOpen] = useState(false);
-  const [waLoading, setWaLoading] = useState(false);
-  const [waError, setWaError] = useState('');
 
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<ReportReason>('meminta_uang');
@@ -58,33 +54,6 @@ export const PostDetailModal: React.FC<Props> = ({
         )
       : null;
 
-  const handleProceedWhatsApp = async () => {
-    setWaLoading(true);
-    setWaError('');
-    try {
-      const phone = await fetchPostWhatsappNumber(post.postId);
-      if (!phone) {
-        setWaError('Nomor WhatsApp pemilik postingan tidak tersedia.');
-        setWaLoading(false);
-        return;
-      }
-      const waUrl = buildWhatsAppUrl(phone, post.title);
-      setWaModalOpen(false);
-      // Open cleanly in a new tab via anchor link pattern (no window.alert/window.open popup blocker issues)
-      const anchor = document.createElement('a');
-      anchor.href = waUrl;
-      anchor.target = '_blank';
-      anchor.rel = 'noopener noreferrer';
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-    } catch (err) {
-      setWaError(err instanceof Error ? err.message : 'Gagal mengambil kontak WhatsApp.');
-    } finally {
-      setWaLoading(false);
-    }
-  };
-
   const handleShare = async () => {
     const shareText = `${post.title} — ${post.ownerName} di LOKER.DI`;
     const shareUrl = `${window.location.origin}/?post=${encodeURIComponent(post.postId)}`;
@@ -103,18 +72,15 @@ export const PostDetailModal: React.FC<Props> = ({
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser) {
-      onRequireAuth();
-      return;
-    }
     setReportSubmitting(true);
     setReportError('');
     try {
+      const reporterId = firebaseUser?.uid || getOrCreateGuestOwnerId();
       await submitPostReport({
         postId: post.postId,
         postTitle: post.title,
         postOwnerId: post.ownerId,
-        reporterId: firebaseUser.uid,
+        reporterId,
         reason: reportReason,
         details: reportDetails,
       });
@@ -210,7 +176,7 @@ export const PostDetailModal: React.FC<Props> = ({
               <div className="sm:col-span-2 flex items-center gap-2 pt-1 border-t border-slate-200/70">
                 <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
                 <span>
-                  {post.address || 'Lokasi perkiraan aktif'}
+                  Lokasi Kerja: <strong>{post.address || 'Sesuai jarak GPS'}</strong>
                   {approxDistance ? ` · ${approxDistance}` : ''}
                 </span>
               </div>
@@ -224,20 +190,12 @@ export const PostDetailModal: React.FC<Props> = ({
             </p>
           </div>
 
-          {/* Fraud Warning #2: On Detail Postingan */}
           <FraudWarningBanner compact />
 
-          {/* Report button */}
           <div className="pt-2 flex justify-end">
             <button
               type="button"
-              onClick={() => {
-                if (!firebaseUser) {
-                  onRequireAuth();
-                } else {
-                  setReportOpen(true);
-                }
-              }}
+              onClick={() => setReportOpen(true)}
               className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold text-red-700 hover:bg-red-50 border border-red-200 inline-flex items-center gap-1.5"
             >
               <Flag className="w-3.5 h-3.5" />
@@ -258,53 +216,10 @@ export const PostDetailModal: React.FC<Props> = ({
         </footer>
       </div>
 
-      {/* WhatsApp Security Warning Dialog (Bagian 10 & 15 #3) */}
       {waModalOpen && (
-        <div className="fixed inset-0 z-[60] bg-slate-950/70 flex items-center justify-center p-4">
-          <div className="bg-white max-w-md w-full rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xl">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Peringatan Keamanan Sebelum Menghubungi
-                </h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Jangan pernah mentransfer uang pendaftaran, administrasi, seragam, atau pelatihan, serta jangan pernah membagikan kode OTP atau data perbankan kepada siapa pun.
-                </p>
-              </div>
-            </div>
-
-            {waError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-2.5">
-                {waError}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={waLoading}
-                onClick={() => setWaModalOpen(false)}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={waLoading}
-                onClick={handleProceedWhatsApp}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 disabled:opacity-60"
-              >
-                {waLoading ? 'Membuka WhatsApp...' : 'Lanjutkan'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <WhatsAppConfirmModal post={post} onClose={() => setWaModalOpen(false)} />
       )}
 
-      {/* Report Modal (Bagian 16) */}
       {reportOpen && (
         <div className="fixed inset-0 z-[60] bg-slate-950/70 flex items-center justify-center p-4">
           <div className="bg-white max-w-md w-full rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xl">

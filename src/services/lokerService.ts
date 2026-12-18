@@ -10,10 +10,12 @@ import {
   where,
   orderBy,
   limit,
+  onSnapshot,
   serverTimestamp,
   writeBatch,
   getCountFromServer,
   type Timestamp,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -33,7 +35,16 @@ import {
   isPostActuallyExpired,
   isPostExpiringSoon,
   getRemainingDays,
+  toDate,
 } from '../utils/dates';
+
+function sortPostsByNewest(posts: JobPost[]): JobPost[] {
+  return [...posts].sort((a, b) => {
+    const timeA = toDate(a.createdAt)?.getTime() ?? Date.now();
+    const timeB = toDate(b.createdAt)?.getTime() ?? Date.now();
+    return timeB - timeA;
+  });
+}
 
 function generateId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
@@ -158,22 +169,47 @@ export async function deleteAccountAndData(uid: string): Promise<void> {
 }
 
 // --- POSTS OPERATIONS ---
-export async function fetchPublicActivePosts(maxLimit = 60): Promise<JobPost[]> {
+export async function fetchPublicActivePosts(maxLimit = 100): Promise<JobPost[]> {
   const path = 'posts';
   try {
     const q = query(
       collection(db, path),
       where('status', '==', 'active'),
-      orderBy('createdAt', 'desc'),
       limit(maxLimit)
     );
     const snap = await getDocs(q);
-    return snap.docs
+    const active = snap.docs
       .map((d) => d.data() as JobPost)
       .filter((post) => !isPostActuallyExpired(post.expiresAt));
+    return sortPostsByNewest(active);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export function subscribePublicActivePosts(
+  onData: (posts: JobPost[]) => void,
+  onError: (message: string) => void,
+  maxLimit = 100
+): Unsubscribe {
+  const path = 'posts';
+  const q = query(
+    collection(db, path),
+    where('status', '==', 'active'),
+    limit(maxLimit)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const active = snap.docs
+        .map((d) => d.data() as JobPost)
+        .filter((post) => !isPostActuallyExpired(post.expiresAt));
+      onData(sortPostsByNewest(active));
+    },
+    (error) => {
+      onError(error instanceof Error ? error.message : 'Gagal memuat postingan publik.');
+    }
+  );
 }
 
 export async function fetchPostById(postId: string): Promise<JobPost | null> {
@@ -224,6 +260,12 @@ export async function createJobPost(params: {
   }
   if (description.length < VALIDATION_LIMITS.DESCRIPTION_MIN) {
     throw new Error('Deskripsi postingan minimal 10 karakter.');
+  }
+  if (address.length < VALIDATION_LIMITS.ADDRESS_MIN) {
+    throw new Error('Lokasi kerja wajib diisi (minimal 3 karakter).');
+  }
+  if (!params.hasGps || params.approxLat === null || params.approxLng === null) {
+    throw new Error('Tombol Lokasi Kerja GPS wajib diisi terlebih dahulu.');
   }
 
   try {
@@ -278,12 +320,16 @@ export async function updateJobPost(
   const path = `posts/${postId}`;
   const title = sanitizeString(updates.title, VALIDATION_LIMITS.TITLE_MAX);
   const description = sanitizeString(updates.description, VALIDATION_LIMITS.DESCRIPTION_MAX);
+  const address = sanitizeString(updates.address, VALIDATION_LIMITS.ADDRESS_MAX);
 
   if (title.length < VALIDATION_LIMITS.TITLE_MIN) {
     throw new Error('Judul postingan minimal 5 karakter.');
   }
   if (description.length < VALIDATION_LIMITS.DESCRIPTION_MIN) {
     throw new Error('Deskripsi postingan minimal 10 karakter.');
+  }
+  if (address.length < VALIDATION_LIMITS.ADDRESS_MIN) {
+    throw new Error('Lokasi kerja wajib diisi (minimal 3 karakter).');
   }
 
   try {
@@ -292,7 +338,7 @@ export async function updateJobPost(
       title,
       description,
       imageUrl: sanitizeString(updates.imageUrl, 2000),
-      address: sanitizeString(updates.address, VALIDATION_LIMITS.ADDRESS_MAX),
+      address,
       hasGps: updates.hasGps,
       approxLat: updates.hasGps ? updates.approxLat : null,
       approxLng: updates.hasGps ? updates.approxLng : null,
@@ -338,11 +384,10 @@ export async function fetchMyPostsAndSyncLifecycle(uid: string): Promise<JobPost
     const q = query(
       collection(db, path),
       where('ownerId', '==', uid),
-      orderBy('createdAt', 'desc'),
       limit(100)
     );
     const snap = await getDocs(q);
-    const posts = snap.docs.map((d) => d.data() as JobPost);
+    const posts = sortPostsByNewest(snap.docs.map((d) => d.data() as JobPost));
 
     // Enforce server-time expiry cleanup & 7-day notification for owner's posts
     for (const post of posts) {
@@ -385,11 +430,16 @@ export async function fetchMyNotifications(uid: string): Promise<AppNotification
     const q = query(
       collection(db, path),
       where('userId', '==', uid),
-      orderBy('createdAt', 'desc'),
       limit(30)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as AppNotification);
+    return snap.docs
+      .map((d) => d.data() as AppNotification)
+      .sort((a, b) => {
+        const timeA = toDate(a.createdAt)?.getTime() ?? 0;
+        const timeB = toDate(b.createdAt)?.getTime() ?? 0;
+        return timeB - timeA;
+      });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }

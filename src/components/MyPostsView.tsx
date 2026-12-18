@@ -10,22 +10,26 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
+  MessageCircle,
 } from 'lucide-react';
 import type { AppNotification, JobPost, UserProfile } from '../types/loker';
 import {
   deleteJobPost,
   fetchMyNotifications,
   fetchMyPostsAndSyncLifecycle,
+  fetchPostById,
   markNotificationRead,
   renewJobPost90Days,
 } from '../services/lokerService';
 import { formatDateId, getRemainingDays } from '../utils/dates';
+import { getSavedGuestPostIds } from '../utils/guest';
 
 interface Props {
-  profile: UserProfile;
+  profile: UserProfile | null;
   onCreatePost: () => void;
   onEditPost: (post: JobPost) => void;
   onViewPost: (post: JobPost) => void;
+  onWhatsAppPost: (post: JobPost) => void;
 }
 
 export const MyPostsView: React.FC<Props> = ({
@@ -33,6 +37,7 @@ export const MyPostsView: React.FC<Props> = ({
   onCreatePost,
   onEditPost,
   onViewPost,
+  onWhatsAppPost,
 }) => {
   const [posts, setPosts] = useState<JobPost[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -41,19 +46,34 @@ export const MyPostsView: React.FC<Props> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
 
+  const isGuest = !profile;
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [myPosts, myNotifs] = await Promise.all([
-        fetchMyPostsAndSyncLifecycle(profile.uid),
-        fetchMyNotifications(profile.uid).catch(() => []),
-      ]);
-      setPosts(myPosts);
-      setNotifications(myNotifs);
+      if (profile) {
+        const [myPosts, myNotifs] = await Promise.all([
+          fetchMyPostsAndSyncLifecycle(profile.uid),
+          fetchMyNotifications(profile.uid).catch(() => []),
+        ]);
+        setPosts(myPosts);
+        setNotifications(myNotifs);
+      } else {
+        const guestIds = getSavedGuestPostIds();
+        const loaded = await Promise.all(
+          guestIds.map((id) => fetchPostById(id).catch(() => null))
+        );
+        setPosts(
+          loaded.filter(
+            (p): p is JobPost => p !== null && p.status !== 'deleted'
+          )
+        );
+        setNotifications([]);
+      }
     } finally {
       setLoading(false);
     }
-  }, [profile.uid]);
+  }, [profile]);
 
   useEffect(() => {
     loadData();
@@ -108,7 +128,6 @@ export const MyPostsView: React.FC<Props> = ({
     );
   };
 
-  // Three required groups (Bagian 12):
   const activePosts: JobPost[] = [];
   const expiringSoonPosts: JobPost[] = [];
   const expiredPosts: JobPost[] = [];
@@ -190,7 +209,7 @@ export const MyPostsView: React.FC<Props> = ({
                 </div>
 
                 <div className="space-y-2 pt-2 border-t border-slate-100">
-                  {(variant === 'soon' || (variant === 'expired' && !isHiddenAdmin)) && (
+                  {!isGuest && (variant === 'soon' || (variant === 'expired' && !isHiddenAdmin)) && (
                     <button
                       type="button"
                       disabled={busyId === post.postId}
@@ -229,13 +248,21 @@ export const MyPostsView: React.FC<Props> = ({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
+                        onClick={() => onWhatsAppPost(post)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 inline-flex items-center gap-1"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WhatsApp
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => onViewPost(post)}
                         className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         Lihat
                       </button>
-                      {!isHiddenAdmin && (
+                      {!isGuest && !isHiddenAdmin && (
                         <button
                           type="button"
                           onClick={() => onEditPost(post)}
@@ -253,14 +280,16 @@ export const MyPostsView: React.FC<Props> = ({
                         <Share2 className="w-3.5 h-3.5" />
                         Bagikan
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(post.postId)}
-                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50 inline-flex items-center gap-1 ml-auto"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Hapus
-                      </button>
+                      {!isGuest && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(post.postId)}
+                          className="min-h-[38px] px-3 py-1.5 rounded-lg border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50 inline-flex items-center gap-1 ml-auto"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Hapus
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -278,7 +307,9 @@ export const MyPostsView: React.FC<Props> = ({
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Postingan Saya</h1>
           <p className="text-xs sm:text-sm text-slate-600">
-            Kelola postingan aktif, perpanjangan gratis 90 hari, dan arsip kedaluwarsa.
+            {isGuest
+              ? 'Daftar postingan yang Anda buat dari perangkat ini tanpa akun.'
+              : 'Kelola postingan aktif, perpanjangan gratis 90 hari, dan arsip kedaluwarsa.'}
           </p>
         </div>
         <button
@@ -290,6 +321,12 @@ export const MyPostsView: React.FC<Props> = ({
           Buat Postingan
         </button>
       </div>
+
+      {isGuest && (
+        <div className="rounded-xl bg-blue-50 border border-blue-100 p-3.5 text-xs text-blue-900">
+          Anda sedang menggunakan mode tanpa akun. Anda dapat membuat dan melihat postingan kapan saja secara gratis. Jika ingin mengedit, menghapus, atau memperpanjang postingan lintas perangkat, Anda dapat memverifikasi nomor HP secara opsional di menu Profil.
+        </div>
+      )}
 
       {toast && (
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs font-semibold text-emerald-900 flex items-center gap-2">
@@ -343,13 +380,13 @@ export const MyPostsView: React.FC<Props> = ({
           )}
           {renderPostGroup(
             '2. Postingan Aktif',
-            'Tampil di halaman beranda dan hasil pencarian publik.',
+            'Tampil di halaman pencarian publik.',
             activePosts,
             'active'
           )}
           {renderPostGroup(
             '3. Postingan Kedaluwarsa & Arsip',
-            'Disembunyikan dari publik namun tetap tersimpan aman. Dapat diaktifkan kembali kapan saja.',
+            'Disembunyikan dari publik namun tetap tersimpan.',
             expiredPosts,
             'expired'
           )}

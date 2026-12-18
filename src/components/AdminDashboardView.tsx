@@ -226,7 +226,7 @@ export const AdminDashboardView: React.FC<Props> = ({
             className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5"
           >
             <ArrowLeft className="w-4 h-4" />
-            Beranda
+            Kembali
           </button>
           <div>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">Dashboard Admin LOKER.DI</h1>

@@ -19,7 +19,7 @@ export function requestApproximateLocation(): Promise<GeoPointApprox> {
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          reject(new Error('Izin lokasi ditolak. Anda tetap dapat melanjutkan tanpa GPS.'));
+          reject(new Error('Izin lokasi GPS ditolak. Aktifkan izin lokasi di browser/perangkat agar Lokasi Kerja GPS dapat diisi.'));
         } else {
           reject(new Error('Gagal mengambil perkiraan lokasi saat ini.'));
         }
